@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
     }
     void menu(Vid v){
         new AlertDialog.Builder(this).setTitle(v.name)
-        .setItems(new String[]{, "المفضلة ❤️", "إعادة تسمية", "التفاصيل", "حذف"تشغيل", "مشاركة"}, (dlg, w) -> {
+    .setItems(new String[]{"تشغيل","مشاركة","المفضلة","إعادة تسمية","التفاصيل","حذف"},(d,w)->{
             if(w == 0) openPlayer(v);
             else  if(w == 1) {
                 Intent i = new Intent(Intent.ACTION_SEND);
