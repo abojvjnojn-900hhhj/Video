@@ -1,4 +1,11 @@
 package com.videos.app;
+import android.content.ContentValues;
+import android.content.SharedPreferences;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.media.MediaMetadataRetriever;
+import android.view.Gravity;
+import android.widget.EditText;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -48,9 +55,11 @@ public class MainActivity extends Activity {
     boolean controlsOn = true, bgPlay = false, seeking = false;
     float speed = 1f, oldSpeed = 1f;
     String curTitle = "";
+        String curAlbum = null;
+    boolean favMode = false;
     Uri curUri;
     long downTime; float downX;
-    static class Vid { String name; Uri uri; long dur; }
+    static class Vid { String name; String bucket; Uri uri; long dur; }
     ArrayList<Vid> vids = new ArrayList<>();
 
     int dp(int v){ return (int)(v * getResources().getDisplayMetrics().density); }
@@ -85,7 +94,7 @@ public class MainActivity extends Activity {
     void loadVids(){
         vids.clear();
         String[] cols = {MediaStore.Video.Media._ID,
-            MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION};
+            MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.BUCKET_DISPLAY_NAME};
         Cursor c = getContentResolver().query(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
             MediaStore.Video.Media.DATE_ADDED + " DESC");
@@ -94,7 +103,7 @@ public class MainActivity extends Activity {
             Vid v = new Vid();
             v.uri = ContentUris.withAppendedId(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
-            v.name = c.getString(1); v.dur = c.getLong(2);
+            v.name = v.bucket = c.getString(1); c.getString(1); v.bucket = c.getString(3); v.dur = c.getLong(2);
             vids.add(v);
         }
         c.close();
@@ -111,12 +120,37 @@ public class MainActivity extends Activity {
         TextView sub = tv(vids.size() + " فيديو", 14, BLUE, false);
         sub.setPadding(0, dp(2), 0, dp(14));
         root.addView(sub);
+                    LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(0, 0, 0, dp(14));
+        TextView bAll = tv("الكل", 15, Color.WHITE, true);
+        bAll.setBackground(round(curAlbum == null && !favMode ? BLUE : CARD, 20));
+        bAll.setPadding(dp(18), dp(8), dp(18), dp(8));
+        bAll.setOnClickListener(x -> { curAlbum = null; favMode = false; showList(); });
+        TextView bAlb = tv("الألبومات", 15, Color.WHITE, true);
+        bAlb.setBackground(round(curAlbum != null ? BLUE : CARD, 20));
+        bAlb.setPadding(dp(18), dp(8), dp(18), dp(8));
+        bAlb.setOnClickListener(x -> showAlbums());
+        TextView bFav = tv("المفضلة ❤️", 15, Color.WHITE, true);
+        bFav.setBackground(round(favMode ? BLUE : CARD, 20));
+        bFav.setPadding(dp(18), dp(8), dp(18), dp(8));
+        bFav.setOnClickListener(x -> { favMode = true; curAlbum = null; showList(); });
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+        tp.leftMargin = dp(8);
+        tabs.addView(bAll);
+        tabs.addView(bAlb, tp);
+        LinearLayout.LayoutParams tp2 = new LinearLayout.LayoutParams(-2, -2);
+        tp2.leftMargin = dp(8);
+        tabs.addView(bFav, tp2);
+        root.addView(tabs);
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         for(Vid v : vids){
+                        if(curAlbum != null && !curAlbum.equals(v.bucket)) continue;
+            if(favMode && !isFav(v)) continue;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -158,15 +192,19 @@ public class MainActivity extends Activity {
     }
     void menu(Vid v){
         new AlertDialog.Builder(this).setTitle(v.name)
-        .setItems(new String[]{"تشغيل", "مشاركة"}, (dlg, w) -> {
+        .setItems(new String[]{, "المفضلة ❤️", "إعادة تسمية", "التفاصيل", "حذف"تشغيل", "مشاركة"}, (dlg, w) -> {
             if(w == 0) openPlayer(v);
-            else {
+            else  if(w == 1) {
                 Intent i = new Intent(Intent.ACTION_SEND);
                 i.setType("video/*");
                 i.putExtra(Intent.EXTRA_STREAM, v.uri);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(Intent.createChooser(i, "مشاركة"));
             }
+                        else if(w == 2) toggleFav(v);
+            else if(w == 3) renameVid(v);
+            else if(w == 4) detailsVid(v);
+            else if(w == 5) deleteVid(v);
         }).show();
     }
     TextView iconBtn(String s, int size){
@@ -443,4 +481,82 @@ public class MainActivity extends Activity {
         stopPlayer();
         super.onDestroy();
     }
-}
+    boolean isFav(Vid v){
+        return getSharedPreferences("favs", 0).getBoolean(v.uri.toString(), false);
+    }
+    void toggleFav(Vid v){
+        boolean f = !isFav(v);
+        getSharedPreferences("favs", 0).edit().putBoolean(v.uri.toString(), f).apply();
+        Toast.makeText(this, f ? "اتضاف للمفضلة ❤️" : "اتشال من المفضلة", Toast.LENGTH_SHORT).show();
+        showList();
+    }
+    void showAlbums(){
+        java.util.LinkedHashMap<String,Integer> map = new java.util.LinkedHashMap<>();
+        for(Vid v : vids){
+            String b = v.bucket == null ? "أخرى" : v.bucket;
+            map.put(b, map.containsKey(b) ? map.get(b) + 1 : 1);
+        }
+        String[] names = map.keySet().toArray(new String[0]);
+        String[] labels = new String[names.length];
+        for(int i = 0; i < names.length; i++) labels[i] = names[i] + "  (" + map.get(names[i]) + ")";
+        new AlertDialog.Builder(this).setTitle("الألبومات")
+            .setItems(labels, (d, w) -> { curAlbum = names[w]; favMode = false; showList(); })
+            .show();
+    }
+    void renameVid(Vid v){
+        EditText et = new EditText(this);
+        String nm = v.name;
+        int dot = nm.lastIndexOf('.');
+        et.setText(dot > 0 ? nm.substring(0, dot) : nm);
+        new AlertDialog.Builder(this).setTitle("إعادة تسمية").setView(et)
+            .setPositiveButton("حفظ", (d, w) -> {
+                try{
+                    String ext = dot > 0 ? nm.substring(dot) : "";
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(MediaStore.Video.Media.DISPLAY_NAME, et.getText().toString().trim() + ext);
+                    getContentResolver().update(v.uri, cv, null, null);
+                    Toast.makeText(this, "اتغير الاسم ✅", Toast.LENGTH_SHORT).show();
+                }catch(Exception e){
+                    Toast.makeText(this, "معرفتش أغير الاسم", Toast.LENGTH_SHORT).show();
+                }
+                loadVids(); showList();
+            })
+            .setNegativeButton("إلغاء", null).show();
+    }
+    void detailsVid(Vid v){
+        long size = 0;
+        try{
+            android.database.Cursor c = getContentResolver().query(v.uri,
+                new String[]{MediaStore.Video.Media.SIZE}, null, null, null);
+            if(c != null && c.moveToFirst()) size = c.getLong(0);
+            if(c != null) c.close();
+        }catch(Exception e){}
+        String mb = String.format("%.1f", size / 1048576.0);
+        new AlertDialog.Builder(this).setTitle("التفاصيل")
+            .setMessage("الاسم: " + v.name + "\nالألبوم: " + v.bucket +
+                "\nالمدة: " + fmt(v.dur) + "\nالحجم: " + mb + " ميجا")
+            .setPositiveButton("تمام", null).show();
+    }
+    void deleteVid(Vid v){
+        new AlertDialog.Builder(this).setTitle("حذف الفيديو؟")
+            .setMessage(v.name)
+            .setPositiveButton("حذف", (d, w) -> {
+                try{
+                    if(android.os.Build.VERSION.SDK_INT >= 30){
+                        android.app.PendingIntent pi = MediaStore.createDeleteRequest(
+                            getContentResolver(), java.util.Collections.singletonList(v.uri));
+                        startIntentSenderForResult(pi.getIntentSender(), 77, null, 0, 0, 0);
+                    }else{
+                        getContentResolver().delete(v.uri, null, null);
+                        loadVids(); showList();
+                    }
+                }catch(Exception e){
+                    Toast.makeText(this, "معرفتش أحذف", Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("إلغاء", null).show();
+    }
+    @Override protected void onActivityResult(int req, int res, Intent data){
+        super.onActivityResult(req, res, data);
+        if(req == 77){ loadVids(); showList(); }
+    }}
