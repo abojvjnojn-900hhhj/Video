@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
                     player.seekTo(player.getDuration() * s.getProgress() / 1000);
                 }
             }
-        });});
+        });
         bottom.addView(seekBar);
         FrameLayout.LayoutParams botp = new FrameLayout.LayoutParams(-1, -2);
         botp.gravity = Gravity.BOTTOM;
