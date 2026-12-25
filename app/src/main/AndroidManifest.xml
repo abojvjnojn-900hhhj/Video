@@ -7,6 +7,7 @@
 
     <application
         android:label="Video"
+        android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
         <activity
