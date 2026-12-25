@@ -254,6 +254,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(46), dp(46));
         pp.leftMargin = dp(8);
         top.addView(pip, pp);
+            TextView rot=iconBtn("🔄",18);boolean[] land={true};rot.setOnClickListener(x->{land[0]=!land[0];setRequestedOrientation(land[0]?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);});LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(44),dp(44));rp.leftMargin=dp(8);top.addView(rot,rp);
         overlay.addView(top);
                     overlay.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout center = new LinearLayout(this);
